@@ -1,0 +1,9 @@
+{
+ "01_symbols": "Total: €1,299.50 (incl. 18% GST) — paid ✓\nRatio 3/4 ≈ 0.75; temp −5°C ± 0.2\nCopyright © 2025 ™ ® § ¶ • …",
+ "02_code": "def f(x: int) -> dict[str, list]:\n    return {\"k\": [x**2, x // 3, x % 7]}\nif a != b && c >= d || !e: print(f\"{a!r}\")\nregex = r\"^\\w+@[a-z]+\\.(com|io)$\"",
+ "03_accents": "Café naïve façade — Zürich, São Paulo, Kraków\nSeñor Müller paid ¥500 & £20 at 9:45 a.m.",
+ "04_password": "User: admin_01  Pass: P@$$w0rd!#%&*\nToken: sk-Ab3$_9xZ+/=~`'\"<>?;:\nPath: C:\\Users\\dev\\file (1).txt",
+ "05_small": "Small 14px text: invoice #INV-2025/0042 dated 03-12-2025\nQty 2 x Rs.149.00 = Rs.298.00 | Tax 5% | Net: 312.90",
+ "06_math": "E = mc²  a² + b² = c²  H₂O\n∑ x_i ≤ ∞,  √2 ≈ 1.414,  π ≈ 3.14159\nx ∈ A ∩ B ⇒ x ∉ ∅",
+ "07_rotated_blur": "Café naïve façade — Zürich, São Paulo, Kraków\nSeñor Müller paid ¥500 & £20 at 9:45 a.m."
+}

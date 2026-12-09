@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image → Text</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #1b1f24; --muted: #6a737d; --line: #e3e6ea;
+    --accent: #2f6feb; --accent-ink: #fff; --ok: #1a7f37; --err: #cf222e; --drop: #eef4ff;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1116; --panel: #161b22; --ink: #e6edf3; --muted: #8d96a0; --line: #2a313a;
+            --accent: #4c8dff; --drop: #142036; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 24px;
+           border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0 auto 0 0; }
+  select, button, textarea { font: inherit; color: inherit; }
+  select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
+  #drop { border: 2px dashed var(--line); border-radius: 14px; padding: 34px; text-align: center; color: var(--muted);
+          background: var(--panel); cursor: pointer; transition: .15s; }
+  #drop.over { border-color: var(--accent); background: var(--drop); color: var(--ink); }
+  #drop strong { color: var(--ink); }
+  kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
+  details { margin: 14px 0 0; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  #prompt { width: 100%; min-height: 64px; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); resize: vertical; }
+  .bar { display: flex; gap: 8px; align-items: center; margin: 18px 0 10px; flex-wrap: wrap; }
+  .bar .count { color: var(--muted); margin-right: auto; font-size: 14px; }
+  .card { display: grid; grid-template-columns: minmax(200px, 38%) 1fr; gap: 16px; background: var(--panel);
+          border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .card .img { background: var(--bg); border-radius: 8px; display: grid; place-items: center; overflow: hidden; max-height: 340px; }
+  .card img { max-width: 100%; max-height: 340px; object-fit: contain; cursor: zoom-in; }
+  .card .side { display: flex; flex-direction: column; min-width: 0; }
+  .meta { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .meta .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 600; margin-right: auto; }
+  .status.ok { color: var(--ok); } .status.err { color: var(--err); }
+  .out { flex: 1; min-height: 150px; width: 100%; font-family: var(--mono); font-size: 14px; padding: 10px; border: 1px solid var(--line);
+         border-radius: 8px; background: var(--bg); resize: vertical; white-space: pre; overflow: auto; }
+  .actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; }
+  .actions button { padding: 4px 10px; font-size: 13px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 0; }
+  .banner { padding: 10px 14px; border-radius: 8px; background: #fff1f0; color: var(--err); border: 1px solid #ffd2cf; margin-bottom: 14px; display: none; }
+  #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; place-items: center; z-index: 9; cursor: zoom-out; }
+  #zoom img { max-width: 95vw; max-height: 95vh; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 6px 14px; border-radius: 8px; font-size: 14px; opacity: 0; transition: .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 720px) { .card { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Image → Text</h1>
+  <label for="model" style="font-size:14px;color:var(--muted)">Model</label>
+  <select id="model"><option>Loading…</option></select>
+</header>
+
+<main>
+  <div class="banner" id="banner"></div>
+
+  <div id="drop" tabindex="0" role="button" aria-label="Add images">
+    <strong>Drop images here</strong>, click to browse, or paste with <kbd>⌘</kbd><kbd>V</kbd>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+  </div>
+
+  <details>
+    <summary>Prompt</summary>
+    <textarea id="prompt">Extract all text from this image exactly, preserving every special character, symbol, punctuation mark, and line break. Output only the text, with no commentary and no code fences.</textarea>
+  </details>
+
+  <div class="bar">
+    <span class="count" id="count">No images yet</span>
+    <button id="runAll" class="primary" disabled>Extract all</button>
+    <button id="copyAll" disabled>Copy all</button>
+    <button id="clear" disabled>Clear</button>
+  </div>
+
+  <div id="list"><div class="empty">Results show up here.</div></div>
+</main>
+
+<div id="zoom"><img alt=""></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const items = [];           // {id, name, b64, url, text, status, ctrl}
+let nextId = 1;
+
+// ---------- models ----------
+async function loadModels() {
+  const sel = $('#model');
+  try {
+    const r = await fetch('/models'); const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    if (!j.models.length) throw new Error('No vision models installed. Try: ollama pull ministral-3:3b');
+    const saved = localStorage.getItem('ocr-model');
+    sel.innerHTML = j.models.map(m =>
+      `<option value="${m.name}">${m.name} · ${(m.size/1e9).toFixed(1)} GB</option>`).join('');
+    sel.value = j.models.some(m => m.name === saved) ? saved
+              : (j.models.find(m => m.name.startsWith('ministral'))?.name || j.models[0].name);
+  } catch (e) { sel.innerHTML = '<option>—</option>'; banner(e.message); }
+}
+$('#model').onchange = e => localStorage.setItem('ocr-model', e.target.value);
+const savedPrompt = localStorage.getItem('ocr-prompt'); if (savedPrompt) $('#prompt').value = savedPrompt;
+$('#prompt').oninput = e => localStorage.setItem('ocr-prompt', e.target.value);
+
+function banner(msg) { const b = $('#banner'); b.textContent = msg; b.style.display = msg ? 'block' : 'none'; }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1400); }
+
+// ---------- adding images ----------
+function addFiles(files) {
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  imgs.forEach(f => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const item = { id: nextId++, name: f.name || 'pasted-image.png', url: reader.result,
+                     b64: reader.result.split(',')[1], text: '', status: 'Ready' };
+      items.push(item); render(); run(item);
+    };
+    reader.readAsDataURL(f);
+  });
+}
+const drop = $('#drop'), file = $('#file');
+drop.onclick = () => file.click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } };
+file.onchange = () => { addFiles(file.files); file.value = ''; };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+document.addEventListener('paste', e => {
+  const files = [...e.clipboardData.items].filter(i => i.kind === 'file').map(i => i.getAsFile());
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+
+// ---------- OCR ----------
+async function run(item) {
+  if (item.ctrl) item.ctrl.abort();
+  item.ctrl = new AbortController(); item.text = ''; item.status = 'Extracting…'; item.cls = '';
+  const t0 = performance.now(); update(item);
+  try {
+    const r = await fetch('/ocr', { method: 'POST', signal: item.ctrl.signal, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: $('#model').value, prompt: $('#prompt').value, image: item.b64 }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n'); buf = lines.pop();
+      for (const l of lines) {
+        if (!l.trim()) continue;
+        const j = JSON.parse(l);
+        if (j.error) throw new Error(j.error);
+        item.text += j.message?.content || ''; updateText(item);
+      }
+    }
+    item.text = item.text.replace(/^```\w*\n?|\n?```\s*$/g, '').trim();
+    item.status = `Done · ${((performance.now() - t0) / 1000).toFixed(1)}s`; item.cls = 'ok';
+  } catch (e) {
+    item.status = e.name === 'AbortError' ? 'Stopped' : 'Error: ' + e.message; item.cls = 'err';
+  }
+  item.ctrl = null; update(item);
+}
+
+// ---------- rendering ----------
+function render() {
+  const list = $('#list');
+  $('#count').textContent = items.length ? `${items.length} image${items.length > 1 ? 's' : ''}` : 'No images yet';
+  ['runAll', 'copyAll', 'clear'].forEach(id => $('#' + id).disabled = !items.length);
+  if (!items.length) { list.innerHTML = '<div class="empty">Results show up here.</div>'; return; }
+  list.innerHTML = '';
+  items.slice().reverse().forEach(item => {
+    const c = document.createElement('div'); c.className = 'card'; c.id = 'c' + item.id;
+    c.innerHTML = `
+      <div class="img"><img alt=""></div>
+      <div class="side">
+        <div class="meta"><span class="name"></span><span class="status"></span></div>
+        <textarea class="out" spellcheck="false" placeholder="…"></textarea>
+        <div class="actions">
+          <button data-a="copy">Copy</button><button data-a="rerun">Re-run</button>
+          <button data-a="stop">Stop</button><button data-a="remove">Remove</button>
+        </div>
+      </div>`;
+    c.querySelector('img').src = item.url;
+    c.querySelector('img').onclick = () => { $('#zoom img').src = item.url; $('#zoom').style.display = 'grid'; };
+    c.querySelector('.name').textContent = item.name; c.querySelector('.name').title = item.name;
+    c.querySelector('.out').oninput = e => item.text = e.target.value;
+    c.querySelector('.actions').onclick = e => {
+      const a = e.target.dataset.a; if (!a) return;
+      if (a === 'copy') copy(item.text);
+      if (a === 'rerun') run(item);
+      if (a === 'stop') item.ctrl?.abort();
+      if (a === 'remove') { item.ctrl?.abort(); items.splice(items.indexOf(item), 1); render(); }
+    };
+    list.appendChild(c); update(item);
+  });
+}
+function update(item) {
+  const c = $('#c' + item.id); if (!c) return;
+  const s = c.querySelector('.status'); s.textContent = item.status; s.className = 'status ' + (item.cls || '');
+  c.querySelector('[data-a=stop]').disabled = !item.ctrl;
+  c.querySelector('[data-a=rerun]').disabled = !!item.ctrl;
+  updateText(item);
+}
+function updateText(item) { const o = $('#c' + item.id + ' .out'); if (o && o.value !== item.text) o.value = item.text; }
+
+async function copy(text) { await navigator.clipboard.writeText(text); toast('Copied'); }
+$('#copyAll').onclick = () => copy(items.map(i => items.length > 1 ? `### ${i.name}\n${i.text}` : i.text).join('\n\n'));
+$('#runAll').onclick = async () => { for (const i of items) await run(i); };
+$('#clear').onclick = () => { items.forEach(i => i.ctrl?.abort()); items.length = 0; render(); };
+$('#zoom').onclick = () => $('#zoom').style.display = 'none';
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#zoom').style.display = 'none'; });
+
+loadModels();
+</script>
+</body>
+</html>
